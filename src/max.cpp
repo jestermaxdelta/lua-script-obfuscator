@@ -455,7 +455,7 @@ struct Compiler final : AstVisitor {
 };
 } // namespace
 
-string maximum(Source& source, AstStatBlock* root, std::mt19937_64& rng, Result& result)
+string maximum(Source& source, AstStatBlock* root, std::mt19937_64& rng, Result& result, bool guard)
 {
     Compiler pass(source, rng, result);
     root->visit(&pass);
@@ -464,6 +464,9 @@ string maximum(Source& source, AstStatBlock* root, std::mt19937_64& rng, Result&
     pass.render({0, source.tokens.size()});
     result.strings = pass.literals.size();
     pass.out += '\n';
+    if (guard)
+        pass.data.setGuard(source.fresh(rng));
+    result.guarded = pass.data.guarded();
     return pass.data.finish(source.header, pass.out);
 }
 } // namespace veil

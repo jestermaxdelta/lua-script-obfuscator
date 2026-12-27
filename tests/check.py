@@ -233,6 +233,40 @@ def cache_lifetime(tmp):
     print("Temporary loop tables collected while callbacks stayed live across three seeds and levels")
 
 
+def anti_inspection(tmp):
+    # The Max guard folds a runtime integrity check into the constant decoder. It
+    # is a no-op in a genuine client (every other test proves identical output),
+    # but any script-executor inspection global makes the decoder recover nothing.
+    src = tmp / "guarded.luau"
+    src.write_bytes(b'local msg = "VeilGuardProbe"\nlocal n = 1234567\nprint(msg, n, #msg)\n')
+    expected = run(LUAU, src)
+    for seed in SEEDS:
+        guarded = tmp / f"guarded-{seed}.luau"
+        plain = tmp / f"plain-{seed}.luau"
+        log = run(VEIL, src, "-o", guarded, "--seed", str(seed))
+        assert b"(anti-inspection)" in log
+        run(VEIL, src, "-o", plain, "--seed", str(seed), "--no-guard")
+        gdata = guarded.read_bytes()
+        assert b"getgenv~=nil" in gdata and b"identifyexecutor~=nil" in gdata
+        assert b"getgenv" not in plain.read_bytes()
+        # Clean environment: both copies reproduce the original byte-for-byte.
+        assert run(LUAU, guarded) == expected and run(LUAU, plain) == expected
+        # Simulate a script executor by injecting one of its inspection globals.
+        for glob in (b"getgenv", b"hookfunction", b"getrawmetatable"):
+            poisoned = tmp / f"poison-{seed}.luau"
+            poisoned.write_bytes(glob + b" = function() return {} end\n" + gdata)
+            proc = subprocess.run((LUAU, poisoned), capture_output=True, timeout=30)
+            assert proc.returncode != 0 or proc.stdout != expected, (seed, glob)
+        # The same injection has no effect once the guard is removed.
+        unaffected = tmp / f"plain-poison-{seed}.luau"
+        unaffected.write_bytes(b"getgenv = function() return {} end\n" + plain.read_bytes())
+        assert run(LUAU, unaffected) == expected
+    # --no-guard is a Max-only switch, like --keep-types.
+    run(VEIL, src, "--strong", "--no-guard", "-o", tmp / "invalid-guard.luau", ok=False)
+    assert not (tmp / "invalid-guard.luau").exists()
+    print("Max anti-inspection guard breaks under injected executor globals and is a clean no-op otherwise")
+
+
 def paths(tmp):
     src = tmp / "source"
     child = src / "nested"
@@ -292,5 +326,6 @@ with tempfile.TemporaryDirectory() as directory:
     protection(Path(directory))
     max_regressions(Path(directory))
     cache_lifetime(Path(directory))
+    anti_inspection(Path(directory))
     paths(Path(directory))
     corpus(Path(directory))

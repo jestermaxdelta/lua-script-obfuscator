@@ -434,7 +434,7 @@ string compactSource(const string& input, std::mt19937_64& rng, Result& stats, b
 }
 } // namespace
 
-Result transform(const string& source, std::uint64_t seed, VeilMode mode, bool keepTypes)
+Result transform(const string& source, std::uint64_t seed, VeilMode mode, bool keepTypes, bool guard)
 {
     std::mt19937_64 rng(seed);
     Result result;
@@ -442,7 +442,7 @@ Result transform(const string& source, std::uint64_t seed, VeilMode mode, bool k
     if (mode == VeilMode::Max) {
         Unit unit(result.source);
         Source src(result.source, unit.tree, unit.names);
-        result.source = veil::maximum(src, unit.tree.root, rng, result);
+        result.source = veil::maximum(src, unit.tree.root, rng, result, guard);
     }
     else if (mode == VeilMode::Strong) {
         Unit unit(result.source);

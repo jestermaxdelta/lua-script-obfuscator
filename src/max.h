@@ -7,5 +7,5 @@ namespace Luau { class AstStatBlock; }
 
 namespace veil {
 struct Source;
-std::string maximum(Source& source, Luau::AstStatBlock* root, std::mt19937_64& rng, Result& result);
+std::string maximum(Source& source, Luau::AstStatBlock* root, std::mt19937_64& rng, Result& result, bool guard);
 } // namespace veil

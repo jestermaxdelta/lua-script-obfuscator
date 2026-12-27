@@ -31,6 +31,43 @@ void shuffle(T& items, std::mt19937_64& random)
 
 Constants::Constants(string poolName, std::mt19937_64& rng) : name(std::move(poolName)), random(rng) {}
 
+// A runtime integrity gate evaluated once, in the decoder's own scope, where the
+// standard primitives have already been captured into locals (c,d,e,f,g). Every
+// term is exactly zero in a genuine client and in the pinned command-line VM, so
+// a clean build decodes byte-for-byte as before. A replaced or behaviour-altered
+// primitive, or the presence of a script executor's inspection globals, makes the
+// sum non-zero; that sum is folded into the decoder's data pointer and key, so no
+// string or number can be recovered under inspection. The checks read globals that
+// do not exist outside such tools, so they never fire for ordinary scripts.
+string Constants::guardExpression() const
+{
+    // Nameless behavioural checks on the captured primitives. Each is 0 when the
+    // primitive is genuine. Locals defeat constant folding, so they run at load.
+    string expr = "local " + guardName + "=(c(\"A\")~=65 and 11 or 0)"
+        "+(c(\"\\255\")~=255 and 13 or 0)+(g(\"veilcheck\",2,4)~=\"eil\" and 17 or 0)"
+        "+(f({\"x\",\"y\",\"z\"})~=\"xyz\" and 19 or 0)"
+        "+(e(\"<I4\",d(\"<I4\",305419896))~=305419896 and 23 or 0)"
+        "+(select(\"#\",nil,nil,nil,nil)~=4 and 29 or 0)+(type(c)~=\"function\" and 31 or 0)";
+    // Inspection and script-executor globals. Absent (nil) in genuine clients and
+    // in the stock interpreter; present only where a tool is reading the script.
+    static constexpr const char* probes[] = {
+        "getgenv", "getrenv", "getrawmetatable", "setrawmetatable", "hookfunction",
+        "hookmetamethod", "newcclosure", "islclosure", "iscclosure", "checkcaller",
+        "getscriptbytecode", "getscriptclosure", "decompile", "saveinstance",
+        "getnilinstances", "firetouchinterest", "fireclickdetector", "getconnections",
+        "setreadonly", "getsenv", "getreg", "getgc", "setclipboard", "identifyexecutor",
+    };
+    unsigned weight = 37;
+    for (const char* probe : probes) {
+        expr += "+(";
+        expr += probe;
+        expr += "~=nil and " + std::to_string(weight) + " or 0)";
+        weight += 2;
+    }
+    expr += ";";
+    return expr;
+}
+
 string Constants::intern(string record)
 {
     auto entry = records.try_emplace(std::move(record), static_cast<std::uint32_t>(records.size())).first;
@@ -163,10 +200,15 @@ string Constants::finish(const string& header, const string& body)
     out += "do local a=\"" + alphabet + "\"";
     out += ";local b=\"" + data + "\";local c,d,e,f,g=string.byte,string.pack,string.unpack,table.concat,string.sub;"
         "local h={};for i=1,85 do h[c(a,i)]=i-1 end;";
+    // Fold the anti-inspection guard into the data pointer and the key. It is 0 in
+    // a clean environment, so the arithmetic below is unchanged there.
+    const string fold = guardName.empty() ? string{} : "+" + guardName;
+    if (!guardName.empty())
+        out += guardExpression();
     out += "setmetatable(" + name + ",";
     out += "{__index=function(t,k)local p=k//" + std::to_string(layouts)
-        + "+1;local l=k%" + std::to_string(layouts) + ";local r=(l+" + std::to_string(salt)
-        + ")%85;local y=2+l//85%79;local o=l//6715%85;local s=l>=" + std::to_string(layouts / 2) + ";"
+        + "+1" + fold + ";local l=k%" + std::to_string(layouts) + ";local r=(l+" + std::to_string(salt)
+        + fold + ")%85;local y=2+l//85%79;local o=l//6715%85;local s=l>=" + std::to_string(layouts / 2) + ";"
         "local function w()local v=0;local m=1;for j=1,5 do local q=c(b,p);p+=1;local z=(h[q]-r)%85;"
         "if s then v+=z*m;m*=85 else v=v*85+z end;r=(r*y+q+o)%85 end;return v end;"
         "local n=w();local numeric=n==1 or n==2;local x;if n==1 then x=w();if x>=2147483648 then x-=4294967296 end "

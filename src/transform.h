@@ -16,7 +16,8 @@ struct Result {
     bool nativeTypes = false;
     std::size_t fields = 0;
     std::size_t states = 0;
+    bool guarded = false;
 };
 
 void initializeLuau();
-Result transform(const std::string& source, std::uint64_t seed, VeilMode mode, bool keepTypes);
+Result transform(const std::string& source, std::uint64_t seed, VeilMode mode, bool keepTypes, bool guard);
