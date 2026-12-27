@@ -1,6 +1,9 @@
 param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+if ($Test -and -not (Test-Path -LiteralPath 'tests/check.py')) {
+    throw 'Use a full git clone for -Test or omit -Test to build the source archive.'
+}
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $cmake = (Get-Command cmake.exe -ErrorAction SilentlyContinue).Source
 if (-not $cmake -and (Test-Path $vswhere)) {
@@ -15,6 +18,6 @@ if ($Test) { $targets += @('Luau.Repl.CLI', 'Luau.Compile.CLI') }
 & $cmake --build out --config Release --parallel 4 --target $targets
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($Test) {
-    python tests/check.py out/Release/veil.exe out/_deps/luau-build/Release/luau.exe
+    python tests/check.py out/Release/obfuscator.exe out/_deps/luau-build/Release/luau.exe
     exit $LASTEXITCODE
 }

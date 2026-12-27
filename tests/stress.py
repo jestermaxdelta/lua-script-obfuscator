@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VEIL = ROOT / "out/Release/veil.exe"
+VEIL = ROOT / "out/Release/obfuscator.exe"
 LUAU = ROOT / "out/_deps/luau-build/Release/luau.exe"
 
 

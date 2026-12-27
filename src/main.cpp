@@ -17,15 +17,15 @@
 namespace fs = std::filesystem;
 
 namespace {
-constexpr auto usage = R"(Luau Veil 2.2.0  |  Luau 0.751
-veil.exe INPUT [-o OUTPUT] [--seed UINT64] [--max | --strong | --compact] [--keep-types]
+constexpr auto usage = R"(Lua Script Obfuscator 2.2.1  |  Luau 0.751
+obfuscator.exe INPUT [-o OUTPUT] [--seed UINT64] [--max | --strong | --compact] [--keep-types]
 INPUT is one Luau .lua or .luau file, or a directory of scripts.
 Default output is build/NAME next to the input. Choose a fresh destination.
 --max (default) transforms control flow, field accesses and literal data.
 --keep-types retains type declarations and annotations in Max output.
 --strong retains the v1 layout for scripts that require it.
 --compact uses only the bytecode-compared source transformations.
-Input scripts are compiled locally and never run by Veil.
+The tool compiles input scripts locally without running them.
 )";
 
 std::uint64_t randomSeed()
@@ -209,7 +209,7 @@ int wmain(int argc, wchar_t** argv)
         return run(argc, argv);
     }
     catch (const std::exception& error) {
-        std::cerr << "veil: " << error.what() << "\n";
+        std::cerr << "obfuscator: " << error.what() << "\n";
         return 1;
     }
 }

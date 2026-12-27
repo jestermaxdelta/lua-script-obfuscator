@@ -1,32 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 190" role="img" aria-labelledby="title desc">
-  <title id="title">How Luau Veil works</title>
-  <desc id="desc">Start with the plain source hub.luau. Run veil.exe on your PC to produce the checked copy build/hub.luau.</desc>
-  <style>
-    text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; text-anchor: middle; fill: #b4b4ba; font-size: 16px; }
-    .shape { fill: #1c1c1f; stroke: #4a4a50; }
-    .arrow { fill: none; stroke: #80848d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .file { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 21px; font-weight: 600; fill: #f2f2f4; }
-    .folder { fill: #e8b75a; }
-    @media (max-width: 520px) {
-      text { font-size: 23px; }
-      .file { font-size: 28px; }
-      .arrow { stroke-width: 3; }
-    }
-  </style>
-  <path class="shape" d="M9 26H173L199 52V156Q199 164 191 164H9Q1 164 1 156V34Q1 26 9 26Z"/>
-  <path d="M173 26V52H199" fill="none" stroke="#4a4a50"/>
-  <text class="file" x="100" y="94">hub.luau</text>
-  <text x="100" y="128">Plain source</text>
-
-  <path class="arrow" d="M211 95h24m-7-7 7 7-7 7"/>
-  <rect class="shape" x="247" y="26" width="198" height="138" rx="8"/>
-  <path d="M247 52H445" stroke="#4a4a50"/>
-  <path class="arrow" d="M260 34l6 5-6 5m10 0h8"/>
-  <text class="file" x="346" y="94">veil.exe</text>
-  <text x="346" y="128">Run on your PC</text>
-
-  <path class="arrow" d="M457 95h24m-7-7 7 7-7 7"/>
-  <path d="M501 26H585L601 42H750Q758 42 758 50V156Q758 164 750 164H501Q493 164 493 156V34Q493 26 501 26Z" fill="#1c1c1f" stroke="#e8b75a" stroke-width="2"/>
-  <text class="file" x="626" y="94"><tspan class="folder">build/</tspan>hub.luau</text>
-  <text x="626" y="128">Checked copy</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 140" role="img" aria-labelledby="title">
+  <title id="title">Run obfuscator.exe on hub.luau to create build/hub.luau</title>
+  <rect width="960" height="140" rx="14" fill="#141326"/>
+  <g stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none">
+    <path stroke="#c2adff" d="M139 28h23l11 11v30h-34zM161 29v11h11M148 49h16m-16 9h11"/>
+    <path stroke="#ffcfad" d="M459 29h42v39h-42zM468 39l9 9-9 9m14 0h10"/>
+    <path stroke="#c2adff" d="M780 35h17l6 7h25v26h-48zM780 48h48"/>
+    <path stroke="#8b78cb" d="M273 68h77m-11-11 11 11-11 11m271-11h77m-11-11 11 11-11 11"/>
+  </g>
+  <g font-family="Consolas, monospace" font-size="23" text-anchor="middle" fill="#faf9ff">
+    <text x="156" y="110">hub.luau</text>
+    <text x="480" y="110">obfuscator.exe</text>
+    <text x="804" y="110">build/hub.luau</text>
+  </g>
 </svg>
