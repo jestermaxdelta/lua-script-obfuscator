@@ -89,9 +89,24 @@ def v1_strings(source):
 
 
 def protection(tmp):
-    hub = ROOT / "examples/hub.luau"
+    # Keep the exact original test even when the packaged demo changes.
+    hub = ROOT / "tests/hub_v210.luau"
     expected = set(re.findall(rb'"([^"]+)"', hub.read_bytes()))
     assert len(expected) == 9
+    sample = ROOT / "examples/hub.luau"
+    labels = {b"On", b"Off", b"Captions", b"Menu sounds"}
+    captions = {b"Captions [On]", b"Menu sounds [Off]", b"Captions [Off]"}
+    test_only = {b", ", b"Captions=true, Menu sounds=false, Captions=false"}
+    assert expected == labels | captions | test_only
+    assert set(re.findall(rb'"([^"]+)"', sample.read_bytes())) == labels
+    for level in range(3):
+        opt = f"-O{level}"
+        output = run(LUAU, opt, sample)
+        assert output == run(LUAU, opt, hub)
+        assert all(caption in output for caption in captions)
+        compiled = run(COMPILER, "--binary", opt, "-g0", sample)
+        assert all(s not in compiled for s in captions | test_only)
+    print("Packaged demo retains four label literals and prints the same three captions")
     for seed in SEEDS:
         old = tmp / f"v1-{seed}.luau"
         new = tmp / f"v2-{seed}.luau"
@@ -102,7 +117,7 @@ def protection(tmp):
         repeat = tmp / f"repeat-{seed}.luau"
         run(VEIL, hub, "-o", repeat, "--seed", str(seed))
         assert repeat.read_bytes() == new.read_bytes()
-    print("v1 fragment probe recovered 9/9 old and 0/9 Max hub values across three seeds")
+    print("v1 fragment probe recovered 9/9 old and 0/9 Max values from the original nine-string fixture across three seeds")
 
     # A separate check for accidental exposure in compiler constants, including
     # literal parts of interpolations, script-owned fields and 64-bit numbers.

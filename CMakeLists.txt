@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Veil VERSION 2.1.0 LANGUAGES C CXX)
+project(Veil VERSION 2.1.1 LANGUAGES C CXX)
 include(FetchContent)
 set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_CLI ON CACHE BOOL "" FORCE)

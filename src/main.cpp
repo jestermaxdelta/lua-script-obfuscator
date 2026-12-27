@@ -17,7 +17,7 @@
 namespace fs = std::filesystem;
 
 namespace {
-constexpr auto usage = R"(Luau Veil 2.1.0  |  Luau 0.751
+constexpr auto usage = R"(Luau Veil 2.1.1  |  Luau 0.751
 veil.exe INPUT [-o OUTPUT] [--seed UINT64] [--max | --strong | --compact] [--keep-types]
 INPUT is one Luau .lua or .luau file, or a directory of scripts.
 Default output is build/NAME next to the input. Choose a fresh destination.

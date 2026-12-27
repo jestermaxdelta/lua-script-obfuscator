@@ -28,29 +28,27 @@ end
 -- Each button stands in for a TextButton and its Activated connection.
 local function demo()
     local buttons: { Button } = {}
-    local changes: { string } = {}
+    local settings: { boolean } = {}
 
     local function addSetting(label: string, initial: boolean)
-        local button = Hub.newToggle(label, initial, function(enabled)
-            table.insert(changes, `{label}={enabled}`)
+        local index = #buttons + 1
+        settings[index] = initial
+        buttons[index] = Hub.newToggle(label, initial, function(enabled)
+            settings[index] = enabled
         end)
-        table.insert(buttons, button)
     end
 
     addSetting("Captions", false)
     addSetting("Menu sounds", true)
-    assert(buttons[1].Text == "Captions [Off]" and #changes == 0)
 
     local clicks = { 1, 2, 1 }
-    local expected = { "Captions [On]", "Menu sounds [Off]", "Captions [Off]" }
     for step, index in clicks do
         local button = buttons[index]
+        local previous = settings[index]
         local enabled, text = button:Activate()
-        assert(enabled == (step == 1) and text == expected[step] and button.Text == text)
+        assert(settings[index] ~= previous and settings[index] == enabled and button.Text == text)
         print(`{step}. {text}`)
     end
-
-    assert(table.concat(changes, ", ") == "Captions=true, Menu sounds=false, Captions=false")
 end
 
 demo()
