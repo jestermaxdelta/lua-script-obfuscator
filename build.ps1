@@ -11,7 +11,7 @@ if (-not $cmake) { throw 'Install Visual Studio 2022 C++ Build Tools with CMake.
 & $cmake -S . -B out -G 'Visual Studio 17 2022' -A x64
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $targets = @('veil')
-if ($Test) { $targets += 'Luau.Repl.CLI' }
+if ($Test) { $targets += @('Luau.Repl.CLI', 'Luau.Compile.CLI') }
 & $cmake --build out --config Release --parallel 4 --target $targets
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($Test) {

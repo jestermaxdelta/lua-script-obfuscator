@@ -1,4 +1,6 @@
 #include "transform.h"
+#include "source.h"
+#include "max.h"
 #include <Luau/Ast.h>
 #include <Luau/BytecodeBuilder.h>
 #include <Luau/Compiler.h>
@@ -18,6 +20,8 @@
 #include <vector>
 
 using namespace Luau;
+using veil::Source;
+using veil::Token;
 using std::string;
 using std::string_view;
 
@@ -60,60 +64,6 @@ struct Unit {
         options.debugLevel = 0;
         compileOrThrow(builder, tree, names, options);
         return builder.getBytecode();
-    }
-};
-
-struct Token {
-    size_t begin, end;
-    string text;
-};
-
-struct Source {
-    std::vector<size_t> lines{0};
-    std::vector<Token> tokens;
-    std::unordered_set<string> used;
-    string header;
-
-    size_t offset(Position pos) const { return lines.at(pos.line) + pos.column; }
-    size_t index(Position pos) const
-    {
-        size_t key = offset(pos);
-        auto i = std::lower_bound(tokens.begin(), tokens.end(), key,
-            [](const Token& t, size_t k) { return t.begin < k; });
-        if (i == tokens.end() || i->begin != key)
-            throw std::runtime_error("Unexpected token boundary");
-        return static_cast<size_t>(i - tokens.begin());
-    }
-    Source(const string& source, Unit& unit)
-    {
-        for (size_t i = 0; i < source.size(); ++i)
-            if (source[i] == '\n')
-                lines.push_back(i + 1);
-        for (const auto& comment : unit.tree.hotcomments)
-            if (comment.header)
-                header += "--!" + comment.content + "\n";
-        Lexer lexer(source.data(), source.size(), unit.names);
-        lexer.setSkipComments(true);
-        for (;;) {
-            auto token = lexer.next();
-            if (token.type == Lexeme::Eof)
-                break;
-            auto a = offset(token.location.begin), b = offset(token.location.end);
-            tokens.push_back({a, b, source.substr(a, b - a)});
-            if (token.type == Lexeme::Name)
-                used.insert(tokens.back().text);
-        }
-    }
-    string fresh(std::mt19937_64& rng)
-    {
-        static constexpr string_view alphabet = "lI1O0o";
-        string name;
-        do {
-            name = "_";
-            for (int i = 0; i < 9; ++i)
-                name += alphabet[rng() % alphabet.size()];
-        } while (!used.insert(name).second);
-        return name;
     }
 };
 
@@ -437,7 +387,7 @@ struct Strong final : AstVisitor {
 string compactSource(const string& input, std::mt19937_64& rng, Result& stats)
 {
     Unit unit(input);
-    Source src(input, unit);
+    Source src(input, unit.tree, unit.names);
     Bindings bindings(src, rng);
     unit.tree.root->visit(&bindings);
     stats.bindings = bindings.names.size();
@@ -451,14 +401,19 @@ string compactSource(const string& input, std::mt19937_64& rng, Result& stats)
 }
 } // namespace
 
-Result transform(const string& source, std::uint64_t seed, bool compact)
+Result transform(const string& source, std::uint64_t seed, VeilMode mode)
 {
     std::mt19937_64 rng(seed);
     Result result;
     result.source = compactSource(source, rng, result);
-    if (!compact) {
+    if (mode == VeilMode::Max) {
         Unit unit(result.source);
-        Source src(result.source, unit);
+        Source src(result.source, unit.tree, unit.names);
+        result.source = veil::maximum(src, unit.tree.root, rng, result);
+    }
+    else if (mode == VeilMode::Strong) {
+        Unit unit(result.source);
+        Source src(result.source, unit.tree, unit.names);
         Strong pass(src, rng, result);
         unit.tree.root->visit(&pass);
         result.branches = pass.flow.branches.size();

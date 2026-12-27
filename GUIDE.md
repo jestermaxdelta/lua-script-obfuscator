@@ -2,16 +2,26 @@
 
 ## How Veil checks a copy
 
-Veil uses the [Luau 0.751 parser and compiler](https://github.com/luau-lang/luau/tree/658989e5a686c2983fc47bbf28c20a4733aef232). It keeps edits tied to the tokens that belong to each declaration. Two variables can have the same spelling and still get different names. Fields, globals, the implicit `self` in methods and exported names keep their spelling.
+Veil uses the [Luau 0.751 parser and compiler](https://github.com/luau-lang/luau/tree/658989e5a686c2983fc47bbf28c20a4733aef232). It keeps edits tied to the tokens that belong to each declaration. Two variables can have the same spelling and still get different names. Global names and exported bindings keep their spelling. In Max, the script can look up a field by its original name without writing that name out at every use.
 
 1. Veil reads the source, keeps header directives such as `--!strict` and drops other comments. It changes local names and writes string bytes as escapes. Literal parts of interpolated strings get escapes too.
 2. It compiles the original and the compact copy with debug information disabled. It normalizes the line where each function starts for this comparison. If the bytecode differs, the build stops.
-3. Strong mode takes that checked copy and runs the extra steps below. The final output in either mode must compile with the regular compiler settings. The strong transformations deliberately change the instructions, so the bytecode comparison covers the compact stage only.
+3. Max and Strong start from that checked copy. Each makes additional changes to the instructions, so the bytecode comparison covers the compact stage only. Veil compiles the final output in all three modes. A failure stops the build. Veil never silently switches modes.
 4. Veil stages the result beside the requested destination. A failed script stops the entire folder build. It publishes the result only when all scripts have passed.
 
 Compilation checks syntax and compiler limits. It cannot check your Roblox services, types, UI events or assumptions about timing. Test the copy in the same environment as your original.
 
-## What strong mode changes
+## What Max changes
+
+- **Values.** Each script has a shuffled alphabet and a set of records. Each record reference describes both its position and how the script should read the digits. Records hold binary strings, integer values or the bytes of a double. This includes literal text inside interpolated strings. The script reconstructs values on demand and caches them. It never compiles those data records as source.
+- **Fields.** Max changes eligible dot accesses and table entries into indexed accesses. A method definition can become an assignment with an explicit receiver. Colon calls keep their original syntax because Roblox objects can handle them differently from a field lookup followed by a call.
+- **Execution order.** Veil builds a graph for each eligible group of statements. It assigns numbers to the steps and emits a decision tree. The current step changes by a different amount depending on which branch runs. Within a step, many data references are relative to its number. A callback that runs later cannot rely on the enclosing step, so it uses its own state or a direct lookup.
+- **Scopes.** Some local declarations move to the start of a group. Their initializers still run in order. Typed declarations, exported bindings and jumps to an enclosing loop limit where Veil can split a group. Loops keep their native iteration behavior.
+- **Visible names.** Type annotations, globals, method calls, direct module paths and some standard library calls can reveal intent. Direct library calls such as `math.max` stay eligible for compiler optimizations. The [Luau performance guide](https://luau.org/performance/) explains why this matters.
+
+Max expects standard Luau libraries at script startup, including `string.byte`, `string.pack`, `string.unpack`, `string.sub`, `table.concat` and `setmetatable`. See [Roblox's string library](https://create.roblox.com/docs/reference/engine/libraries/string). No HTTP request or external loader is required.
+
+## What Strong mode changes
 
 - **Strings.** Veil gives each distinct eligible string a table slot. It splits the bytes across a second, shuffled table and assembles the strings once at startup. Repeated uses share a slot. Empty strings, direct string arguments to global `require` and literal segments of interpolated expressions stay out of the pool. No external loader is needed.
 - **Numbers.** Small unsigned integer literals through `4294967295` become differences of exactly representable integers. Fractions and larger values keep their spelling.
@@ -22,7 +32,7 @@ Compilation checks syntax and compiler limits. It cannot check your Roblox servi
 
 A [pretty-printer](https://github.com/luau-lang/luau/blob/658989e5a686c2983fc47bbf28c20a4733aef232/Ast/include/Luau/PrettyPrinter.h) can restore indentation and line breaks. It cannot recover deleted comments from the copy. A reader can often infer a variable's purpose from the methods called on it.
 
-[Static simplification](https://darklua.com/docs/rules/compute_expression/) evaluates expressions with known inputs. [Luau itself folds constants](https://luau.org/performance/). Escapes and integer rewrites are easy to simplify. A reader can follow table indices to rebuild strings, trace branch choices and reconstruct the order of statements. Changing the seed changes the layout. The seed is not a password.
+[Static simplification](https://darklua.com/docs/rules/compute_expression/) evaluates expressions with known inputs. [Luau itself folds constants](https://luau.org/performance/). Escapes and simple arithmetic are easy to simplify in the older modes. In Max a reader can still examine the decoder, observe values in the cache and trace branch choices. The seed controls the layout. It gives no access control.
 
 A running client sees the strings after assembly. Keep credentials and decisions that require trust in server-only code. See [Roblox access control](https://create.roblox.com/docs/scripting/security/access-control) and [validation at the client-server boundary](https://create.roblox.com/docs/scripting/security/client-server-boundary).
 
@@ -32,11 +42,11 @@ A running client sees the strings after assembly. Keep credentials and decisions
 |---|---|
 | Destination exists | Use a new path with `-o`. Veil never merges two output folders. |
 | Unexpected syntax | Check the first reported line and column. Use Luau source up to 16 MiB per file. Raw NUL bytes, bytecode, experimental classes and Lua dialect extensions are unsupported. |
-| A large script fails in strong mode | Try `--compact`. The string table adds a local and can add an upvalue to nested functions. Statement groups use temporary locals. [Luau limits](https://luau.org/compatibility/) apply to the generated code. |
+| A large script fails in Max or Strong | Try `--compact`. The string table adds a local and can add an upvalue to nested functions. Statement groups use temporary locals. [Luau limits](https://luau.org/compatibility/) apply to the generated code. |
 | A module is missing | Supply the common parent of the modules. Copy any non-script assets separately. Folder builds reject symlinks and junctions. |
 | A stack trace changed | Line numbers, local function names and debug output can change. Reproduce the problem in your original and save its revision and seed. |
 | A typed project reports new warnings | Run the type checker on your originals. Inferred table types and control-flow narrowing can change. Keep your original types and test exported interfaces. |
-| A script runs slower | Compare both modes with your real input. Strong mode adds startup allocations, lookups and branches. |
+| A script runs slower | Time your busiest callbacks before and after. Try `--compact` for those modules. Max adds data lookups and branches. |
 
 To repeat a build use the same Veil version, source bytes, mode and seed from `0` through `18446744073709551615`. For directories keep relative file names unchanged. Veil mixes the relative path into each file's seed.
 
@@ -44,9 +54,13 @@ To repeat a build use the same Veil version, source bytes, mode and seed from `0
 
 The Windows x64 release was built with MSVC 19.44, CMake 3.31.6 and the pinned Luau source. The tests use Python 3.12 with the standard library.
 
-- **72 runtime comparisons.** Four inputs, two modes, three seeds and three interpreter optimization settings. We compared standard output and checked exit codes. The inputs cover a mock button hub, language semantics, statement order with coroutine yields and metatables, and 80 generated cases with binary strings and integer values. Source directives can override optimization settings.
-- **56 of 58 upstream fixtures** compiled in both modes. The remaining two, `classes.luau` and `jit_inliner.luau`, use experimental classes. The stock interpreter rejected the same inputs at lines 19 and 143. This part of the suite checks compilation only.
+- **162 runtime comparisons.** Six inputs, three modes, three seeds and three interpreter optimization settings. Tests compare standard output and exit codes. The inputs cover a mock button hub, deferred closures, branch and loop order, coroutines, metatables, double precision, interpolation and 80 generated binary string cases. A separate test reconstructs a 1 MiB string. Source directives can override optimization settings.
+- **String recovery.** The check that followed the version 1 fragment tables recovered 9 of 9 example strings in Strong and 0 of 9 in Max across three seeds. This checks one specific format. It says nothing about the success rate of a reader who understands the new format.
+- **Compiled constants.** We looked for a known string, interpolation segment, field name and double in the compiled bytes. All four were present in the original. None appeared verbatim in Max across three seeds and three optimization levels. Both scripts printed the same values.
+- **56 of 58 upstream fixtures** compiled in all three modes. The remaining two, `classes.luau` and `jit_inliner.luau`, use experimental classes. The stock interpreter rejected the same inputs at lines 19 and 143. We also ran 20 standalone upstream fixtures in Max and compared their output to the originals.
 - **Folder and failure checks** cover a relative module import, a UTF-8 byte order mark, repeatable seeds, type references, existing files, invalid input and cleanup after a failed batch.
+
+**Performance sample.** On the build PC, 100,000 calls to a small function with arithmetic and one branch took a median of about 5 ms in the original and 60 ms in Max. This was seven runs per mode in the Luau command-line interpreter at `-O1`, seed 42. The timer covered only the loop. Results depend on the script and machine.
 
 A live Roblox game has not been tested. For a first in-game check, use a private test place and the same Luau module in two separate runs. Compare module exports, callbacks, results and errors. Measure startup and per-frame time before distributing a build.
 
@@ -60,4 +74,4 @@ From the repository root, run this in PowerShell.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 ```
 
-The program is `out\Release\veil.exe`. Omit `-Test` to skip the interpreter build and Python tests. Include [Luau's license](LUAU-LICENSE.txt) when distributing the binary.
+The program is `out\Release\veil.exe`. Omit `-Test` to skip the Luau command-line tools and Python tests. Include [Luau's license](LUAU-LICENSE.txt) when distributing the binary.

@@ -17,12 +17,12 @@
 namespace fs = std::filesystem;
 
 namespace {
-constexpr auto usage = R"(Luau Veil 1.0.0  |  Luau 0.751
-veil.exe INPUT [-o OUTPUT] [--seed UINT64] [--compact]
+constexpr auto usage = R"(Luau Veil 2.0.0  |  Luau 0.751
+veil.exe INPUT [-o OUTPUT] [--seed UINT64] [--max | --strong | --compact]
 INPUT is one Luau .lua or .luau file, or a directory of scripts.
 Default output is build/NAME next to the input. Choose a fresh destination.
-Default mode shuffles string fragments and eligible statement groups, flips
-simple branches and rewrites small integers.
+--max (default) transforms control flow, field accesses and literal data.
+--strong retains the v1 layout for scripts that require it.
 --compact uses only the bytecode-compared source transformations.
 Input scripts are compiled locally and never run by Veil.
 )";
@@ -97,7 +97,8 @@ struct Staging {
 int run(int argc, wchar_t** argv)
 {
     fs::path input, output;
-    bool compact = false;
+    VeilMode mode = VeilMode::Max;
+    bool choseMode = false;
     auto seed = randomSeed();
     for (int i = 1; i < argc; ++i) {
         std::wstring_view arg = argv[i];
@@ -105,8 +106,12 @@ int run(int argc, wchar_t** argv)
             std::cout << usage;
             return 0;
         }
-        if (arg == L"--compact")
-            compact = true;
+        if (arg == L"--max" || arg == L"--compact" || arg == L"--strong") {
+            if (choseMode)
+                throw std::runtime_error("Choose one mode");
+            mode = arg == L"--compact" ? VeilMode::Compact : arg == L"--strong" ? VeilMode::Strong : VeilMode::Max;
+            choseMode = true;
+        }
         else if (arg == L"--seed" && i + 1 < argc)
             seed = parseSeed(argv[++i]);
         else if (arg == L"-o" && i + 1 < argc)
@@ -154,7 +159,7 @@ int run(int argc, wchar_t** argv)
     initializeLuau();
     Staging staging(output.parent_path());
     auto staged = staging.root / L"result";
-    std::cout << "seed " << seed << (compact ? " compact" : " strong") << "\n";
+    std::cout << "seed " << seed << (mode == VeilMode::Max ? " max" : mode == VeilMode::Compact ? " compact" : " strong") << "\n";
     for (const auto& file : files) {
         auto relative = folder ? file.lexically_relative(input) : file.filename();
         auto fileSeed = seed;
@@ -163,13 +168,16 @@ int run(int argc, wchar_t** argv)
                 fileSeed = (fileSeed ^ c) * 1099511628211ULL;
         try {
             auto source = readSource(file);
-            auto result = transform(source, fileSeed, compact);
+            auto result = transform(source, fileSeed, mode);
             writeSource(folder ? staged / relative : staged, result.source);
             std::wcout << relative.wstring() << L"  ";
             std::cout << source.size() << " -> " << result.source.size() << " bytes, "
                       << result.bindings << " locals, " << result.strings << " pooled strings, "
-                      << result.numbers << " integers, " << result.branches << " branches, "
-                      << result.groups << " statement groups\n";
+                      << result.numbers << " numbers, " << result.branches << " branches, "
+                      << result.groups << " statement groups";
+            if (mode == VeilMode::Max)
+                std::cout << ", " << result.states << " states, " << result.fields << " field references";
+            std::cout << "\n";
         }
         catch (...) {
             std::wcerr << file.wstring() << L"\n";
