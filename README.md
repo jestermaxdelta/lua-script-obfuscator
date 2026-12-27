@@ -4,7 +4,7 @@ Luau Veil makes a copy of your Roblox script that is harder to read. Give it one
 
 You need a Windows PC with a 64-bit Intel or AMD processor. Veil runs locally. It reads and compiles the scripts without running them or uploading them.
 
-**Version 2.0.0** uses Max by default. It changes how the script looks up values and how it chooses the next statement to run. The [offline checks](GUIDE.md#what-we-tested) use Luau 0.751. A live Roblox check is still needed.
+**Version 2.1.0** uses Max by default. It removes type information and private notes from most builds. It also stops keeping decoded strings in the script’s main lookup table. The [offline checks](GUIDE.md#what-we-tested) use Luau 0.751. A live Roblox check is still needed.
 
 **Keep secrets on the server.** Anyone who gets your script can still inspect it and see the values it uses. [Roblox explains what the client can read](https://create.roblox.com/docs/scripting/security/access-control).
 
@@ -33,6 +33,7 @@ For your own project, put `veil.exe` beside your script or the folder that conta
 | One copy in `build\hub.luau` | `.\veil.exe .\hub.luau` |
 | A whole folder in `release` | `.\veil.exe .\src -o .\release` |
 | A repeatable build | `.\veil.exe .\hub.luau --seed 42 -o .\copy.luau` |
+| Keep type declarations in Max | `.\veil.exe .\hub.luau --keep-types -o .\typed.luau` |
 | The same mode as version 1 | `.\veil.exe .\hub.luau --strong -o .\v1.luau` |
 | Fewer changes at runtime | `.\veil.exe .\hub.luau --compact -o .\light.luau` |
 
@@ -40,7 +41,9 @@ Veil refuses to overwrite a file or folder. For a second run, choose a fresh pat
 
 ## Which mode to use
 
-**Max** gives the most protection in this release. Veil packs text, numbers and many field names together. A script reads each value the first time it needs it. In parts of the script, the current step also determines where to find a value. The extra work can slow down code that runs every frame.
+**Max** packs text, numbers and many field names together. A script reads values when needed. A loop can reuse strings until it exits. In parts of the script, the current step also determines where to find a value. The extra work can slow down code that runs every frame.
+
+Max removes type declarations and annotations by default, including exported types. Use `--keep-types` when another module needs the type names. Files with `@native` or `--!native` retain their types automatically.
 
 **Strong** keeps the version 1 behavior. It splits strings into pieces and reassembles them at startup. It changes shorter groups of statements. Use `--strong` to keep that behavior when upgrading.
 
@@ -52,9 +55,9 @@ This is the example with `--seed 42`.
 
 ```text
 seed 42 max
-hub.luau  1686 -> 7123 bytes, 25 locals, 13 pooled strings, 6 numbers, 0 branches, 7 statement groups, 28 states, 8 field references
+hub.luau  1686 -> 7707 bytes, 25 locals, 13 pooled strings, 6 numbers, 0 branches, 8 statement groups, 32 states, 8 field references, 13 type edits
 ```
 
-The first two numbers on the file line are the sizes before and after. In this example Veil split seven groups of statements into 28 steps, called states. These counts describe the changes. They cannot tell you how long it would take someone to understand the script.
+The first two numbers on the file line are the sizes before and after. In this example Veil split eight groups of statements into 32 steps, called states. It also removed 13 pieces of type syntax. These counts describe the changes. They cannot tell you how long it would take someone to understand the script.
 
 The [guide](GUIDE.md) covers how the checks work, what can still be recovered, how to handle errors and how to build from source.

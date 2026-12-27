@@ -132,6 +132,92 @@ def protection(tmp):
     print("1 MiB string reconstructed byte-for-byte")
 
 
+def max_regressions(tmp):
+    sample = tmp / "release.luau"
+    sample.write_bytes(b'--!strict\n--!PrototypeName429\n--!optimize 2 InternalRelease901\n'
+                       b'type ConfidentialFeature387 = { DraftApproval631: "InternalLabel422" }\n'
+                       b'local state: ConfidentialFeature387? = nil\nprint(state)\n')
+    labels = [b"PrototypeName429", b"InternalRelease901", b"ConfidentialFeature387",
+              b"DraftApproval631", b"InternalLabel422"]
+    for seed in SEEDS:
+        result = tmp / f"release-{seed}.luau"
+        run(VEIL, sample, "--seed", str(seed), "-o", result)
+        data = result.read_bytes()
+        assert data.startswith(b"--!strict\n--!optimize 2\n")
+        assert all(label not in data for label in labels)
+        assert run(LUAU, sample) == run(LUAU, result)
+    typed = tmp / "keep.luau"
+    run(VEIL, sample, "--keep-types", "-o", typed)
+    assert all(name in typed.read_bytes() for name in labels[2:4])
+    assert all(name not in typed.read_bytes() for name in labels[:2])
+    for mode in ("--strong", "--compact"):
+        run(VEIL, sample, mode, "--keep-types", "-o", tmp / "invalid.luau", ok=False)
+        assert not (tmp / "invalid.luau").exists()
+    for i, header in enumerate((b"--!native\n", b"@native ")):
+        sample.write_bytes(header + b'local function f(x:number):number return x+2 end; print(f(1))')
+        result = tmp / f"native-{i}.luau"
+        log = run(VEIL, sample, "-o", result, "--seed", "42")
+        assert b"native types retained" in log and b":number" in result.read_bytes()
+        assert run(LUAU, sample) == run(LUAU, result)
+    sample.write_bytes(b'export type PrivateInterface = { value: number }')
+    result = tmp / "interface.luau"
+    run(VEIL, sample, "-o", result)
+    assert b"PrivateInterface" not in result.read_bytes()
+    entry = tmp / "interfaces.luau"
+    entry.write_bytes(b'print(table.isfrozen(require("./release")),table.isfrozen(require("./interface")))')
+    assert run(LUAU, entry).strip() == b"true\ttrue"
+    print("Directive, type removal, native, explicit retention and type-only module checks passed")
+
+    def series(n):
+        return ",".join(str(i) for i in range(n))
+
+    expressions = 'A%{i}' * 252
+    programs = [
+        'local function f()return function()return 1 end end;print(f()==f())',
+        'local M={} function M:echo<T>(v:T):T return v end '
+        'print(M:echo<<string>>"word",M:echo<<{}>>{x=1}.x,M:echo<<number>>(2))',
+        'local function f()return 1,2 end; print(select("#",f()::number))',
+        'type function F() return types.singleton("hidden") end; print(1)',
+        'local i=1;local s=' + chr(96) + expressions + chr(96) + ';print(s)',
+        'local function f(...) print(select("#",...),select(251,...)) end;f(' + series(251) + ',nil)',
+        'local function f()return ' + series(254) + ' end;print(select("#",f()))',
+        'local function f(...)print(select("#",...),select(251,...))end;'
+        'local function g()return false,nil,15,nil end;f(' + series(250) + ',g())',
+        'local function f(...)return ' + series(180) + ',... end;'
+        'print(select("#",f()),select("#",f(nil,nil)),select(181,f(false,nil,"tail")))',
+    ]
+    for i, source in enumerate(programs):
+        sample.write_bytes(source.encode())
+        reference = [run(LUAU, f"-O{level}", sample) for level in range(3)]
+        for seed in SEEDS:
+            result = tmp / f"edge-{i}-{seed}.luau"
+            run(VEIL, sample, "-o", result, "--seed", str(seed))
+            for level in range(3):
+                assert run(LUAU, f"-O{level}", result) == reference[level], (i, seed, level)
+    print(f"{len(programs) * len(SEEDS) * 3} Max boundary comparisons passed")
+
+
+def cache_lifetime(tmp):
+    # Keep a callback alive after leaving the loop. A weak reference lets the VM
+    # tell us whether that callback or the module held on to the temporary table.
+    sample = tmp / "lifetime.luau"
+    sample.write_bytes(b'local callback\nfor i=1,3 do local t={value=i};print(t.value)\n'
+                       b'callback=function()return t.value,"later" end end\nreturn callback')
+    for seed in SEEDS:
+        result = tmp / f"lifetime-{seed}.luau"
+        run(VEIL, sample, "-o", result, "--seed", str(seed))
+        code = result.read_bytes()
+        assert code.count(b"return m({},h)") == 1
+        code = code.replace(b"return m({},h)", b"local a=m({},h);watch[1]=a;created=true;return a ")
+        probe = tmp / f"lifetime-test-{seed}.luau"
+        probe.write_bytes(b'local watch=setmetatable({},{__mode="v"});local created=false\n'
+                          b'local function test()\n' + code + b'\nend\nlocal cb=test();'
+                          b'collectgarbage("collect");assert(created and watch[1]==nil);print(cb())')
+        for level in range(3):
+            assert run(LUAU, f"-O{level}", probe).splitlines() == [b"1", b"2", b"3", b"3\tlater"]
+    print("Temporary loop tables collected while callbacks stayed live across three seeds and levels")
+
+
 def paths(tmp):
     src = tmp / "source"
     child = src / "nested"
@@ -189,5 +275,7 @@ def corpus(tmp):
 with tempfile.TemporaryDirectory() as directory:
     compare(Path(directory))
     protection(Path(directory))
+    max_regressions(Path(directory))
+    cache_lifetime(Path(directory))
     paths(Path(directory))
     corpus(Path(directory))

@@ -91,7 +91,9 @@ struct Compiler final : AstVisitor {
     Result& stats;
     Constants data;
     std::unordered_map<size_t, Region> regions;
+    std::vector<Slice> loops;
     std::unordered_set<AstExpr*> keep;
+    std::unordered_map<size_t, string> prefix, suffix;
     std::unordered_set<string> literals;
     std::vector<int> depth;
     string out;
@@ -188,10 +190,59 @@ struct Compiler final : AstVisitor {
         return true;
     }
 
+    bool visit(AstStatFor* s) override { loops.push_back(slice(s)); return true; }
+    bool visit(AstStatForIn* s) override { loops.push_back(slice(s)); return true; }
+    bool visit(AstStatWhile* s) override { loops.push_back(slice(s)); return true; }
+    bool visit(AstStatRepeat* s) override { loops.push_back(slice(s)); return true; }
+
+    // A loop may reuse strings until it exits. Never capture this temporary
+    // table in a nested callback that can outlive the loop.
+    void cacheLoops()
+    {
+        std::unordered_map<int, size_t> covered;
+        for (auto [first, stop] : loops) {
+            int level = depth.at(first);
+            if (first < covered[level]) continue;
+            covered[level] = stop;
+            auto cache = src.fresh(rng);
+            bool needed = false;
+            for (size_t i = first; i < stop; ++i)
+                if (depth[i] == level)
+                    needed |= data.cacheText(src.tokens[i].text, cache);
+            if (needed) {
+                prefix[first] = " do local " + cache + "=" + data.cacheFactory() + ";";
+                suffix[stop - 1] += " end ";
+            }
+        }
+    }
+
     bool visit(AstStatTypeAlias*) override { return false; }
     bool visit(AstStatTypeFunction*) override { return false; }
+    void spread(const AstArray<AstExpr*>& values)
+    {
+        if (values.size < 128) return;
+        // A table constructor batches evaluation instead of reserving a register
+        // per expression. Preserve nil holes, including those in a multi-result tail.
+        auto* last = values.data[values.size - 1];
+        bool tail = last->is<AstExprCall>() || last->is<AstExprVarargs>();
+        size_t first = src.index(values.data[0]->location.begin);
+        size_t end = src.lower(last->location.end) - 1;
+        prefix[first] += " " + data.unpack(tail) + "({";
+        if (tail) {
+            prefix[src.index(last->location.begin)] += data.pack() + "(";
+            suffix[end] = ")}," + std::to_string(values.size - 1) + ")" + suffix[end];
+        }
+        else
+            suffix[end] = "},1," + std::to_string(values.size) + ")" + suffix[end];
+    }
+    bool visit(AstStatReturn* stat) override
+    {
+        spread(stat->list);
+        return true;
+    }
     bool visit(AstExprCall* call) override
     {
+        spread(call->args);
         // Keep standard library call sites eligible for the compiler's FASTCALL
         // and import lowering, especially in wide argument and return lists.
         if (auto* method = call->func->as<AstExprIndexName>()) {
@@ -231,6 +282,26 @@ struct Compiler final : AstVisitor {
     bool visit(AstExprInterpString* s) override
     {
         size_t pos = src.index(s->location.begin);
+        // Luau normally assigns one register to every interpolation hole.
+        // Match its %* formatting convention without doubling the hole count.
+        if (s->expressions.size >= 48) {
+            string format;
+            for (size_t i = 0; i < s->strings.size; ++i) {
+                if (i) format += "%*";
+                for (char c : s->strings.data[i]) {
+                    if (c == '%') format += '%';
+                    format += c;
+                }
+            }
+            literals.insert(format);
+            src.tokens.at(pos).text = "(" + data.text(format) + ":format(" + data.unpack() + "({(";
+            for (size_t i = 0; i < s->expressions.size; ++i) {
+                pos = src.lower(s->expressions.data[i]->location.end);
+                src.tokens.at(pos).text = i + 1 < s->expressions.size ? "),(" :
+                    ")},1," + std::to_string(s->expressions.size) + ")))";
+            }
+            return true;
+        }
         for (size_t i = 0; i < s->strings.size; ++i) {
             auto& token = src.tokens.at(pos).text;
             auto bytes = s->strings.data[i];
@@ -307,7 +378,9 @@ struct Compiler final : AstVisitor {
                     out += ' ';
                 if (active && depth[i] == depth[tokens.first])
                     data.bind(src.tokens[i].text, active->state, active->labels[index]);
+                if (auto p = prefix.find(i); p != prefix.end()) out += p->second;
                 out += src.tokens[i].text;
+                if (auto p = suffix.find(i); p != suffix.end()) out += p->second;
                 ++i;
             }
         }
@@ -387,6 +460,7 @@ string maximum(Source& source, AstStatBlock* root, std::mt19937_64& rng, Result&
     Compiler pass(source, rng, result);
     root->visit(&pass);
     std::partial_sum(pass.depth.begin(), pass.depth.end(), pass.depth.begin());
+    pass.cacheLoops();
     pass.render({0, source.tokens.size()});
     result.strings = pass.literals.size();
     pass.out += '\n';

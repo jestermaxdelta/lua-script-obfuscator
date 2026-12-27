@@ -17,11 +17,12 @@
 namespace fs = std::filesystem;
 
 namespace {
-constexpr auto usage = R"(Luau Veil 2.0.0  |  Luau 0.751
-veil.exe INPUT [-o OUTPUT] [--seed UINT64] [--max | --strong | --compact]
+constexpr auto usage = R"(Luau Veil 2.1.0  |  Luau 0.751
+veil.exe INPUT [-o OUTPUT] [--seed UINT64] [--max | --strong | --compact] [--keep-types]
 INPUT is one Luau .lua or .luau file, or a directory of scripts.
 Default output is build/NAME next to the input. Choose a fresh destination.
 --max (default) transforms control flow, field accesses and literal data.
+--keep-types retains type declarations and annotations in Max output.
 --strong retains the v1 layout for scripts that require it.
 --compact uses only the bytecode-compared source transformations.
 Input scripts are compiled locally and never run by Veil.
@@ -99,6 +100,7 @@ int run(int argc, wchar_t** argv)
     fs::path input, output;
     VeilMode mode = VeilMode::Max;
     bool choseMode = false;
+    bool keepTypes = false;
     auto seed = randomSeed();
     for (int i = 1; i < argc; ++i) {
         std::wstring_view arg = argv[i];
@@ -112,6 +114,8 @@ int run(int argc, wchar_t** argv)
             mode = arg == L"--compact" ? VeilMode::Compact : arg == L"--strong" ? VeilMode::Strong : VeilMode::Max;
             choseMode = true;
         }
+        else if (arg == L"--keep-types")
+            keepTypes = true;
         else if (arg == L"--seed" && i + 1 < argc)
             seed = parseSeed(argv[++i]);
         else if (arg == L"-o" && i + 1 < argc)
@@ -121,6 +125,8 @@ int run(int argc, wchar_t** argv)
         else
             input = argv[i];
     }
+    if (keepTypes && mode != VeilMode::Max)
+        throw std::runtime_error("--keep-types is only needed with --max");
     if (input.empty())
         throw std::runtime_error(usage);
     input = fs::canonical(input);
@@ -168,7 +174,7 @@ int run(int argc, wchar_t** argv)
                 fileSeed = (fileSeed ^ c) * 1099511628211ULL;
         try {
             auto source = readSource(file);
-            auto result = transform(source, fileSeed, mode);
+            auto result = transform(source, fileSeed, mode, keepTypes);
             writeSource(folder ? staged / relative : staged, result.source);
             std::wcout << relative.wstring() << L"  ";
             std::cout << source.size() << " -> " << result.source.size() << " bytes, "
@@ -176,7 +182,8 @@ int run(int argc, wchar_t** argv)
                       << result.numbers << " numbers, " << result.branches << " branches, "
                       << result.groups << " statement groups";
             if (mode == VeilMode::Max)
-                std::cout << ", " << result.states << " states, " << result.fields << " field references";
+                std::cout << ", " << result.states << " states, " << result.fields << " field references, "
+                          << result.typeEdits << " type edits" << (result.nativeTypes ? " (native types retained)" : "");
             std::cout << "\n";
         }
         catch (...) {

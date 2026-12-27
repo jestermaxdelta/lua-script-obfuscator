@@ -1,6 +1,7 @@
 #include "transform.h"
 #include "source.h"
 #include "max.h"
+#include "release.h"
 #include <Luau/Ast.h>
 #include <Luau/BytecodeBuilder.h>
 #include <Luau/Compiler.h>
@@ -47,17 +48,32 @@ struct Unit {
                                      std::to_string(where.column + 1) + " " + e.what());
         }
     }
-    string bytecode()
+    string bytecode(bool omitTypeFunctions = false)
     {
-        // Even debug level 0 stores each function's definition line. Normalize only
-        // that metadata on the comparison AST after the locations have been used.
+        // Even debug level 0 stores function definition lines. Normalize them on
+        // the comparison AST after the source locations have been used.
         struct Normalize : AstVisitor {
+            bool removeTypeFunctions = false;
+            bool visit(AstStatBlock* block) override
+            {
+                // Type functions do not execute. The pinned compiler counts
+                // them in its serialized inlining-cost metadata anyway.
+                auto& list = block->body;
+                if (removeTypeFunctions && list.size) {
+                    auto* end = std::remove_if(list.data, list.data + list.size, [](AstStat* s) {
+                        return s->is<AstStatTypeFunction>();
+                    });
+                    list.size = static_cast<size_t>(end - list.data);
+                }
+                return true;
+            }
             bool visit(AstExprFunction* node) override
             {
                 node->location.begin.line = 0;
                 return true;
             }
         } normalize;
+        normalize.removeTypeFunctions = omitTypeFunctions;
         tree.root->visit(&normalize);
         BytecodeBuilder builder;
         CompileOptions options;
@@ -84,6 +100,8 @@ struct Bindings final : AstVisitor {
     Source& src;
     std::mt19937_64& rng;
     std::unordered_map<AstLocal*, string> names;
+    bool erasing = false;
+    bool hasNative = false;
 
     Bindings(Source& source, std::mt19937_64& rng) : src(source), rng(rng) {}
     void declare(AstLocal* var)
@@ -103,6 +121,7 @@ struct Bindings final : AstVisitor {
     }
     bool visit(AstStatBlock* n) override
     {
+        if (erasing) return true;
         // A literal followed by a separate (call) can become a callable
         // expression after rewriting. Keep the statement boundary explicit.
         for (size_t i = 1; i < n->body.size; ++i) {
@@ -122,6 +141,7 @@ struct Bindings final : AstVisitor {
     bool visit(AstStatTryCatch* n) override { declare(n->catchVar); return true; }
     bool visit(AstExprFunction* n) override
     {
+        hasNative |= n->hasNativeAttribute();
         // Method syntax supplies an implicit self with no declaration token.
         for (auto* v : n->args) declare(v);
         for (auto* g : n->generics) g->visit(this);
@@ -384,28 +404,41 @@ struct Strong final : AstVisitor {
     }
 };
 
-string compactSource(const string& input, std::mt19937_64& rng, Result& stats)
+string compactSource(const string& input, std::mt19937_64& rng, Result& stats, bool maxMode, bool keepTypes)
 {
     Unit unit(input);
     Source src(input, unit.tree, unit.names);
     Bindings bindings(src, rng);
+    if (maxMode) src.header = veil::releaseHeader(unit.tree);
+    bindings.erasing = maxMode && !keepTypes;
     unit.tree.root->visit(&bindings);
+    if (bindings.erasing) {
+        stats.nativeTypes = bindings.hasNative || src.header.find("--!native\n") != string::npos;
+        stats.typeEdits = veil::stripTypes(src, unit.tree, !stats.nativeTypes);
+    }
     stats.bindings = bindings.names.size();
     string code = src.header;
     emit(code, src, {}, 0, src.tokens.size());
     code += "\n";
-    auto before = unit.bytecode();
-    if (Unit(code).bytecode() != before)
-        throw std::runtime_error("Bytecode changed during compaction. No output published");
+    auto before = unit.bytecode(stats.typeEdits != 0);
+    try {
+        if (Unit(code).bytecode() != before)
+            throw std::runtime_error("Bytecode changed during compaction. No output published");
+    }
+    catch (const std::exception& e) {
+        if (stats.typeEdits)
+            throw std::runtime_error(string(e.what()) + " Retry with --keep-types.");
+        throw;
+    }
     return code;
 }
 } // namespace
 
-Result transform(const string& source, std::uint64_t seed, VeilMode mode)
+Result transform(const string& source, std::uint64_t seed, VeilMode mode, bool keepTypes)
 {
     std::mt19937_64 rng(seed);
     Result result;
-    result.source = compactSource(source, rng, result);
+    result.source = compactSource(source, rng, result, mode == VeilMode::Max, keepTypes);
     if (mode == VeilMode::Max) {
         Unit unit(result.source);
         Source src(result.source, unit.tree, unit.names);

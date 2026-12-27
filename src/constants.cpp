@@ -60,7 +60,24 @@ string Constants::text(std::string_view value)
     appendWord(record, static_cast<std::uint32_t>(value.size()) << 2);
     record.append(value);
     record.resize((record.size() + 3) & ~size_t(3), '\0');
-    return intern(std::move(record));
+    auto marker = intern(std::move(record));
+    references.back().isText = true;
+    return marker;
+}
+
+bool Constants::cacheText(std::string_view token, const string& cache)
+{
+    bool used = false;
+    for (auto i = token.find('\0'); i != string::npos; i = token.find('\0', i + 5)) {
+        if (token.size() - i < 5)
+            throw std::runtime_error("Truncated constant marker");
+        auto id = readWord(token.data() + i + 1);
+        if (references.at(id).isText) {
+            loopCaches.emplace(id, cache);
+            used = true;
+        }
+    }
+    return used;
 }
 
 string Constants::number(double value)
@@ -80,10 +97,27 @@ string Constants::number(double value)
     return intern(std::move(record));
 }
 
+string Constants::unpack(bool tail)
+{
+    wide = true;
+    wideTail |= tail;
+    return name + (tail ? ".w" : ".u");
+}
+
 string Constants::finish(const string& header, const string& body)
 {
-    if (records.empty())
-        return header + body;
+    if (records.empty() && !wide) return header + body;
+
+    // A single immutable binding lets Luau share otherwise constant closures.
+    string out = header + "local " + name + "={};";
+    if (wide)
+        out += name + ".u=table.unpack;";
+    if (wideTail) {
+        out += name + ".p=table.pack;do local u=table.unpack;" + name +
+            ".w=function(a,n)local t=a[n+1];a[n+1]=nil;for i=1,t.n do a[n+i]=t[i] end;"
+            "return u(a,1,n+t.n) end end;";
+    }
+    if (records.empty()) return out + body;
     string alphabet;
     for (char c = '#'; c <= 'x'; ++c)
         if (c != '\\') alphabet += c;
@@ -126,19 +160,25 @@ string Constants::finish(const string& header, const string& body)
 
     // Only data is reconstructed. The original program stays in native Luau source.
     // Bind primitives once, before a script can shadow the library names.
-    string out = header + "local " + name + ";do local a=\"" + alphabet + "\"";
+    out += "do local a=\"" + alphabet + "\"";
     out += ";local b=\"" + data + "\";local c,d,e,f,g=string.byte,string.pack,string.unpack,table.concat,string.sub;"
         "local h={};for i=1,85 do h[c(a,i)]=i-1 end;";
-    out += name + "=setmetatable({},{__index=function(t,k)local p=k//" + std::to_string(layouts)
+    out += "setmetatable(" + name + ",";
+    out += "{__index=function(t,k)local p=k//" + std::to_string(layouts)
         + "+1;local l=k%" + std::to_string(layouts) + ";local r=(l+" + std::to_string(salt)
         + ")%85;local y=2+l//85%79;local o=l//6715%85;local s=l>=" + std::to_string(layouts / 2) + ";"
         "local function w()local v=0;local m=1;for j=1,5 do local q=c(b,p);p+=1;local z=(h[q]-r)%85;"
         "if s then v+=z*m;m*=85 else v=v*85+z end;r=(r*y+q+o)%85 end;return v end;"
-        "local n=w();local x;if n==1 then x=w();if x>=2147483648 then x-=4294967296 end "
+        "local n=w();local numeric=n==1 or n==2;local x;if n==1 then x=w();if x>=2147483648 then x-=4294967296 end "
         "elseif n==2 then x=e('<d',d('<I4I4',w(),w())) else n/=4;"
         "local u,v={},{};for i=1,n,4 do u[#u+1]=d('<I4',w());"
         "if #u==1024 then v[#v+1]=f(u);u={} end end;v[#v+1]=f(u);x=g(f(v),1,n) end;"
-        "t[k]=x;return x end});end;";
+        "if numeric then t[k]=x end;return x end});end;";
+
+    if (!loopCaches.empty()) {
+        out += "do local m=setmetatable;local h={__index=function(t,k)local v=" + name +
+            "[k];t[k]=v;return v end};" + name + ".c=function()return m({},h)end end;";
+    }
 
     for (size_t i = 0; i < body.size();) {
         auto stop = body.find('\0', i);
@@ -146,9 +186,11 @@ string Constants::finish(const string& header, const string& body)
         if (stop == string::npos) break;
         if (body.size() - stop < 5)
             throw std::runtime_error("Incomplete constant reference");
-        const auto& ref = references.at(readWord(body.data() + stop + 1));
+        auto id = readWord(body.data() + stop + 1);
+        const auto& ref = references.at(id);
         auto displacement = slots.at(ref.record) - ref.label;
-        out += name + "[" + ref.state;
+        auto cache = loopCaches.find(id);
+        out += (cache == loopCaches.end() ? name : cache->second) + "[" + ref.state;
         if (!ref.state.empty() && displacement >= 0) out += '+';
         out += std::to_string(displacement) + "]";
         i = stop + 5;
