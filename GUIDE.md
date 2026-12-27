@@ -76,6 +76,33 @@ The Windows x64 release was built with MSVC 19.44, CMake 3.31.6 and the pinned L
 
 A live Roblox game has not been tested. For a first in-game check, use a private test place and the same Luau module in two separate runs. Compare module exports, callbacks, results and errors. Measure startup and per-frame time before distributing a build.
 
+## Release comparison
+
+We ran the Windows Max releases [2.1.1](https://github.com/jestermaxdelta/luau-veil/releases/tag/v2.1.1) and [2.2.0](https://github.com/jestermaxdelta/luau-veil/releases/tag/v2.2.0) on the same inputs. Each comparison holds the version, file name, mode and seed fixed. We changed one logical name or value per build, including its matching references. We compared the complete generated source against an unedited build of the same file. Repeated baseline builds had to match first.
+
+| Change | Equal builds in 2.1.1 | Equal builds in 2.2.0 |
+|---|---:|---:|
+| Seven private table keys | 0/35 | 35/35 |
+| Five string values used only in build-time calculations or never read | 0/25 | 25/25 |
+| Three keys on aliased, dynamically indexed or returned tables | 0/15 | 0/15 |
+| Nine strings in the original hub | 0/45 | 0/45 |
+
+The totals repeat each edit with seeds `0`, `1`, `42`, `99991` and `18446744073709551615`. Each version had 120 comparisons. The 60 identical builds in 2.2.0 represent 12 targeted edits repeated five times. The other 60 comparisons check values that should still matter. We selected the cases to exercise specific compiler rules. These are not estimates of the fraction of an arbitrary script that can be recovered.
+
+**What the test proves.** If the output bytes are identical, the copy alone cannot distinguish those two spellings. When the output differs, that tells us the edit affected the build. It says nothing about the time it would take to recover the value.
+
+**What still gets through.** In a separate test, we added an observer to a temporary copy of the original hub. We recognized all nine known strings during execution in both versions, on all five seeds. The primary lookup table retained none of those strings when the demo ended. This was a test with access to the helper code, not a reconstruction of the original source.
+
+### Repeat the source comparison
+
+Extract the two release ZIPs into separate directories. After building the test tools below, run [the comparison](tests/compare_releases.py) from the repository root, passing each executable in version order.
+
+```powershell
+python tests/compare_releases.py .\releases\2.1.1\veil.exe .\releases\2.2.0\veil.exe
+```
+
+The comparison checks both original scripts in Luau at three optimization levels. It runs every changed [privacy test](tests/privacy.luau) and its Max copy at the default level. Edits to the [original hub](tests/hub_v210.luau) deliberately change labels used by assertions, so those variants are compile-only. The comparison does not add a runtime observer.
+
 ## Build from source
 
 Install Visual Studio 2022 Build Tools with Desktop development with C++, the Windows SDK and CMake 3.24 or newer. GitHub access is needed for the first build. CMake verifies the downloaded Luau archive against the SHA-256 in [CMakeLists.txt](CMakeLists.txt).

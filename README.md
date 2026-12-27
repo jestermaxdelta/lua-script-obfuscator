@@ -8,6 +8,18 @@ You need a Windows PC with a 64-bit Intel or AMD processor. Veil runs locally. I
 
 **Keep secrets on the server.** Anyone who gets your script can still inspect it and see the values it uses. [Roblox explains what the client can read](https://create.roblox.com/docs/scripting/security/access-control).
 
+## What survived the build?
+
+**12 edits. Zero changed bytes.** In Max 2.2.0, we changed seven private field names and five redundant string values one at a time. Every copy matched its unedited build byte for byte across five seeds. In 2.1.1, all 12 edits changed the output.
+
+| Test | 2.1.1 | 2.2.0 |
+|---|---:|---:|
+| Private field edits that left identical output | 0 of 7 | **7 of 7** |
+| Redundant string edits that left identical output | 0 of 5 | **5 of 5** |
+| Original demo strings observed during execution | 9 of 9 | 9 of 9 |
+
+These results apply to the two test scripts. [See exactly what we changed and rerun the comparison.](GUIDE.md#release-comparison)
+
 ## What it is good for
 
 - **Share a script.** Leave out your comments and replace local names, including names used inside callbacks.
