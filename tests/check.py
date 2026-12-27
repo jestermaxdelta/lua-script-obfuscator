@@ -285,6 +285,36 @@ def cache_lifetime(tmp):
     print("Temporary loop tables collected while callbacks stayed live across three seeds and levels")
 
 
+def host_compatibility(tmp):
+    # An optional clipboard feature can be explicitly disabled by the host.
+    # These scripts never use it, so its presence must not change their results.
+    fixture = tmp / "literals.luau"
+    fixture.write_bytes(b'local msg = "VeilGuardProbe"\nlocal n = 1234567\nprint(msg, n, #msg)\n')
+    hosted = tmp / "hosted.luau"
+
+    def disabled(source):
+        # Preserve any header directives at the beginning of the chunk.
+        return re.sub(rb"\A(?:--![^\n]*\n)*", lambda m: m[0] + b"setclipboard = false\n", source, count=1)
+
+    checks = 0
+    for script in (fixture, ROOT / "examples/hub.luau", ROOT / "tests/hub_v210.luau"):
+        hosted.write_bytes(disabled(script.read_bytes()))
+        expected = {}
+        for opt in ("-O0", "-O1", "-O2"):
+            baseline = run(LUAU, opt, script)
+            assert baseline and run(LUAU, opt, hosted) == baseline, (script.name, opt)
+            expected[opt] = baseline
+        for seed in (*SEEDS, 1, 99991):
+            copy = tmp / f"max-{script.stem}-{seed}.luau"
+            run(VEIL, script, "--max", "--seed", str(seed), "-o", copy)
+            hosted.write_bytes(disabled(copy.read_bytes()))
+            for opt, baseline in expected.items():
+                for variant in (copy, hosted):
+                    assert run(LUAU, opt, variant) == baseline, (script.name, seed, opt, variant.name)
+                    checks += 1
+    print(f"{checks} Max comparisons passed with the clipboard feature absent or disabled")
+
+
 def paths(tmp):
     src = tmp / "source"
     child = src / "nested"
@@ -345,5 +375,6 @@ with tempfile.TemporaryDirectory() as directory:
     private_data(Path(directory))
     max_regressions(Path(directory))
     cache_lifetime(Path(directory))
+    host_compatibility(Path(directory))
     paths(Path(directory))
     corpus(Path(directory))
