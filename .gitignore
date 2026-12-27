@@ -1,0 +1,7 @@
+/.deps/
+/out/
+/build/
+/dist/
+*.tmp
+*.zip
+__pycache__/

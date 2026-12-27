@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 300" role="img" aria-labelledby="title desc">
+  <title id="title">Luau Veil for Roblox scripts and hubs</title>
+  <desc id="desc">Run veil.exe locally on Windows. The plain source is hub.luau and the checked copy is build/hub.luau.</desc>
+  <style>
+    text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #b4b4ba; }
+    .title { font-size: 42px; font-weight: 600; fill: #f2f2f4; }
+    .file { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; fill: #e4e4e8; }
+    .folder { fill: #e8b75a; }
+    .phone { display: none; }
+    @media (max-width: 640px) {
+      .wide { display: none; }
+      .phone { display: inline; }
+      .title { font-size: 58px; }
+    }
+  </style>
+  <rect width="840" height="300" rx="12" fill="#1c1c1f"/>
+  <g class="wide">
+    <path d="M392 0H828Q840 0 840 12V288Q840 300 828 300H392Z" fill="#121214"/>
+    <path d="M392 0V300" stroke="#3a3a3f"/>
+    <text class="title" x="40" y="115">Luau Veil</text>
+    <g font-size="18">
+      <text x="41" y="155">A command-line tool for Roblox</text>
+      <text x="41" y="181">scripts and hubs. Runs locally</text>
+      <text x="41" y="207">on Windows.</text>
+    </g>
+    <path d="M430 83V201h17M430 117h17M430 159h17" fill="none" stroke="#55555c" stroke-width="1.5"/>
+    <g font-size="18">
+      <text class="file folder" x="424" y="71">my-hub/</text>
+      <text class="file" x="457" y="123">hub.luau</text>
+      <text class="file" x="457" y="165">veil.exe</text>
+      <text class="file" x="457" y="207"><tspan class="folder">build/</tspan>hub.luau</text>
+    </g>
+    <g font-size="16">
+      <text x="641" y="123">plain source</text>
+      <text x="641" y="165">the tool you run</text>
+      <text x="641" y="207">checked copy</text>
+    </g>
+  </g>
+  <g class="phone">
+    <path d="M488 0H828Q840 0 840 12V288Q840 300 828 300H488Z" fill="#121214"/>
+    <path d="M488 0V300" stroke="#3a3a3f" stroke-width="2"/>
+    <text class="title" x="36" y="89">Luau Veil</text>
+    <g font-size="32">
+      <text x="38" y="151">A local Windows CLI</text>
+      <text x="38" y="195">for Roblox scripts</text>
+      <text x="38" y="239">and hubs.</text>
+    </g>
+    <g font-size="32">
+      <text class="file" x="518" y="84">hub.luau</text>
+      <text class="file" x="518" y="138">veil.exe</text>
+      <text class="file folder" x="518" y="192">build/</text>
+      <path d="M528 205v28h24" stroke="#55555c" stroke-width="3" fill="none"/>
+      <text class="file" x="566" y="244">hub.luau</text>
+    </g>
+  </g>
+  <rect x=".5" y=".5" width="839" height="299" rx="11.5" fill="none" stroke="#3a3a3f"/>
+</svg>
