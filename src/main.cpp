@@ -17,7 +17,7 @@
 namespace fs = std::filesystem;
 
 namespace {
-constexpr auto usage = R"(Luau Veil 2.1.1  |  Luau 0.751
+constexpr auto usage = R"(Luau Veil 2.2.0  |  Luau 0.751
 veil.exe INPUT [-o OUTPUT] [--seed UINT64] [--max | --strong | --compact] [--keep-types]
 INPUT is one Luau .lua or .luau file, or a directory of scripts.
 Default output is build/NAME next to the input. Choose a fresh destination.
@@ -183,7 +183,11 @@ int run(int argc, wchar_t** argv)
                       << result.groups << " statement groups";
             if (mode == VeilMode::Max)
                 std::cout << ", " << result.states << " states, " << result.fields << " field references, "
-                          << result.typeEdits << " type edits" << (result.nativeTypes ? " (native types retained)" : "");
+                          << result.typeEdits << " type edits" << (result.nativeTypes ? " (native types retained)" : "")
+                          << ", " << result.privateKeys << (result.privateKeys == 1 ? " private key, " : " private keys, ")
+                          << result.removedStrings << (result.removedStrings == 1 ? " removed string literal, " : " removed string literals, ")
+                          << result.receivers << (result.receivers == 1 ? " renamed receiver, " : " renamed receivers, ")
+                          << result.templates << (result.templates == 1 ? " format template" : " format templates");
             std::cout << "\n";
         }
         catch (...) {

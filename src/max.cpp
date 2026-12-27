@@ -1,5 +1,6 @@
 #include "max.h"
 #include "constants.h"
+#include "locals.h"
 #include "source.h"
 #include "transform.h"
 #include <algorithm>
@@ -90,6 +91,9 @@ struct Compiler final : AstVisitor {
     std::mt19937_64& rng;
     Result& stats;
     Constants data;
+    LocalPlan locals;
+    bool retainTypes;
+    std::unordered_map<AstLocal*, string> receivers;
     std::unordered_map<size_t, Region> regions;
     std::vector<Slice> loops;
     std::unordered_set<AstExpr*> keep;
@@ -98,8 +102,9 @@ struct Compiler final : AstVisitor {
     std::vector<int> depth;
     string out;
 
-    Compiler(Source& source, std::mt19937_64& gen, Result& result)
-        : src(source), rng(gen), stats(result), data(src.fresh(rng), rng), depth(src.tokens.size() + 1) {}
+    Compiler(Source& source, std::mt19937_64& gen, Result& result, bool typed)
+        : src(source), rng(gen), stats(result), data(src.fresh(rng), rng), retainTypes(typed),
+          depth(src.tokens.size() + 1) {}
 
     Slice slice(AstNode* node) const
     {
@@ -266,11 +271,68 @@ struct Compiler final : AstVisitor {
         return data.text(value);
     }
 
+    bool visit(AstExprLocal* ref) override
+    {
+        if (auto it = receivers.find(ref->local); it != receivers.end())
+            src.tokens.at(src.index(ref->location.begin)).text = it->second;
+        return false;
+    }
+
+    bool fold(AstExpr* expr, const string& value, size_t strings)
+    {
+        auto [first, stop] = slice(expr);
+        src.tokens.at(first).text = "(" + value + ")";
+        for (size_t i = first + 1; i < stop; ++i) src.tokens[i].text.clear();
+        stats.removedStrings += strings;
+        return false;
+    }
+
+    AstExprConstantString* constant(AstExpr* expr) const
+    {
+        if (auto* ref = expr->as<AstExprLocal>()) {
+            auto it = locals.constants.find(ref->local);
+            if (it != locals.constants.end()) return it->second;
+        }
+        return expr->as<AstExprConstantString>();
+    }
+
+    bool visit(AstExprUnary* expr) override
+    {
+        if (expr->op == AstExprUnary::Op::Len) {
+            if (auto* s = constant(expr->expr))
+                return fold(expr, data.number(static_cast<double>(s->value.size)), s == expr->expr ? 1 : 0);
+        }
+        return true;
+    }
+
+    bool visit(AstExprBinary* expr) override
+    {
+        if (expr->op != AstExprBinary::CompareEq && expr->op != AstExprBinary::CompareNe) return true;
+        auto* a = constant(expr->left);
+        auto* b = constant(expr->right);
+        if (!a || !b) return true;
+        bool same = a->value.size == b->value.size && (a->value.size == 0 ||
+            std::memcmp(a->value.data, b->value.data, a->value.size) == 0);
+        size_t count = (a == expr->left ? 1u : 0u) + (b == expr->right ? 1u : 0u);
+        return fold(expr, same == (expr->op == AstExprBinary::CompareEq) ? "true" : "false", count);
+    }
+
     bool visit(AstExprConstantString* s) override
     {
         if (keep.contains(s)) return false;
         auto& token = src.tokens.at(src.index(s->location.begin));
-        if (s->quoteStyle == AstExprConstantString::QuoteStyle::Unquoted) {
+        if (locals.unused.contains(s)) {
+            // Retain the declaration and its scope without retaining the string.
+            token.text = "(nil)";
+            ++stats.removedStrings;
+        }
+        else if (auto it = locals.slots.find(s); it != locals.slots.end()) {
+            auto key = data.number(static_cast<double>(it->second));
+            token.text = s->quoteStyle == AstExprConstantString::QuoteStyle::Unquoted
+                ? "[" + key + "]" : "(" + key + ")";
+            ++stats.fields;
+        }
+        else if (s->quoteStyle == AstExprConstantString::QuoteStyle::Unquoted) {
             token.text = "[" + data.text({s->value.data, s->value.size}) + "]";
             ++stats.fields;
         }
@@ -282,33 +344,30 @@ struct Compiler final : AstVisitor {
     bool visit(AstExprInterpString* s) override
     {
         size_t pos = src.index(s->location.begin);
-        // Luau normally assigns one register to every interpolation hole.
-        // Match its %* formatting convention without doubling the hole count.
-        if (s->expressions.size >= 48) {
-            string format;
-            for (size_t i = 0; i < s->strings.size; ++i) {
-                if (i) format += "%*";
-                for (char c : s->strings.data[i]) {
-                    if (c == '%') format += '%';
-                    format += c;
-                }
-            }
-            literals.insert(format);
-            src.tokens.at(pos).text = "(" + data.text(format) + ":format(" + data.unpack() + "({(";
-            for (size_t i = 0; i < s->expressions.size; ++i) {
-                pos = src.lower(s->expressions.data[i]->location.end);
-                src.tokens.at(pos).text = i + 1 < s->expressions.size ? "),(" :
-                    ")},1," + std::to_string(s->expressions.size) + ")))";
-            }
-            return true;
-        }
+        // Match Luau's interpolation format. Parenthesized holes contribute
+        // exactly one result each, including a final call or vararg expression.
+        string format;
         for (size_t i = 0; i < s->strings.size; ++i) {
-            auto& token = src.tokens.at(pos).text;
-            auto bytes = s->strings.data[i];
-            if (bytes.size)
-                token = token.front() + ("{" + literal(bytes) + "}") + token.back();
-            if (i < s->expressions.size)
-                pos = src.lower(s->expressions.data[i]->location.end);
+            if (i) format += "%*";
+            for (char c : s->strings.data[i]) {
+                if (c == '%') format += '%';
+                format += c;
+            }
+        }
+        literals.insert(format);
+        ++stats.templates;
+        const bool wide = s->expressions.size >= 48;
+        string call = "(" + data.text(format) + ":format(";
+        if (wide) call += data.unpack() + "({";
+        src.tokens.at(pos).text = call + "(";
+        for (size_t i = 0; i < s->expressions.size; ++i) {
+            pos = src.lower(s->expressions.data[i]->location.end);
+            if (i + 1 < s->expressions.size)
+                src.tokens.at(pos).text = "),(";
+            else if (wide)
+                src.tokens.at(pos).text = ")},1," + std::to_string(s->expressions.size) + ")))";
+            else
+                src.tokens.at(pos).text = ")))";
         }
         return true;
     }
@@ -325,7 +384,10 @@ struct Compiler final : AstVisitor {
     void field(AstExprIndexName* n)
     {
         src.tokens.at(src.index(n->opPosition)).text = "[";
-        src.tokens.at(src.index(n->indexLocation.begin)).text = data.text(n->index.value) + "]";
+        auto it = locals.slots.find(n);
+        string key = it == locals.slots.end() ? data.text(n->index.value)
+                                              : data.number(static_cast<double>(it->second));
+        src.tokens.at(src.index(n->indexLocation.begin)).text = key + "]";
         ++stats.fields;
     }
 
@@ -352,7 +414,13 @@ struct Compiler final : AstVisitor {
         if (s->func->self) {
             auto& paren = src.tokens.at(src.index(s->func->argLocation->begin)).text;
             if (paren != "(") throw std::runtime_error("Unexpected parameter list");
-            paren = s->func->args.size || s->func->vararg ? "(self," : "(self";
+            string receiver = "self";
+            if (!retainTypes) {
+                receiver = src.fresh(rng);
+                receivers.emplace(s->func->self, receiver);
+                ++stats.receivers;
+            }
+            paren = "(" + receiver + (s->func->args.size || s->func->vararg ? "," : "");
         }
         return true;
     }
@@ -455,9 +523,13 @@ struct Compiler final : AstVisitor {
 };
 } // namespace
 
-string maximum(Source& source, AstStatBlock* root, std::mt19937_64& rng, Result& result)
+string maximum(Source& source, AstStatBlock* root, std::mt19937_64& rng, Result& result, bool retainTypes)
 {
-    Compiler pass(source, rng, result);
+    Compiler pass(source, rng, result, retainTypes);
+    if (!retainTypes) {
+        pass.locals = analyzeLocals(root, rng);
+        result.privateKeys = pass.locals.keys;
+    }
     root->visit(&pass);
     std::partial_sum(pass.depth.begin(), pass.depth.end(), pass.depth.begin());
     pass.cacheLoops();

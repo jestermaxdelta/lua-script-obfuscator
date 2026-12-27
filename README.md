@@ -4,7 +4,7 @@ Luau Veil makes a copy of your Roblox script that is harder to read. Give it one
 
 You need a Windows PC with a 64-bit Intel or AMD processor. Veil runs locally. It reads and compiles the scripts without running them or uploading them.
 
-**Version 2.1.1** keeps the same Max transformations as 2.1.0. The bundled demo keeps its test log and expected captions in the test suite. It still displays the same text. The [offline checks](GUIDE.md#what-we-tested) use Luau 0.751. A live Roblox check is still needed.
+**Version 2.2.0** adds source changes to Max. Veil replaces eligible private table keys with numbers, removes strings it can resolve during the build and renames method receivers. The [offline checks](GUIDE.md#what-we-tested) use Luau 0.751. A live Roblox check is still needed.
 
 **Keep secrets on the server.** Anyone who gets your script can still inspect it and see the values it uses. [Roblox explains what the client can read](https://create.roblox.com/docs/scripting/security/access-control).
 
@@ -55,9 +55,9 @@ This is the example with `--seed 42`.
 
 ```text
 seed 42 max
-hub.luau  1513 -> 7002 bytes, 25 locals, 7 pooled strings, 4 numbers, 0 branches, 7 statement groups, 31 states, 7 field references, 13 type edits
+hub.luau  1513 -> 6995 bytes, 25 locals, 6 pooled strings, 4 numbers, 0 branches, 7 statement groups, 31 states, 7 field references, 13 type edits, 0 private keys, 0 removed string literals, 1 renamed receiver, 2 format templates
 ```
 
-The first two numbers on the file line are the sizes before and after. In this example Veil split seven groups of statements into 31 steps, called states. It also removed 13 pieces of type syntax. These counts describe the changes. They cannot tell you how long it would take someone to understand the script.
+The first two numbers on the file line are the sizes before and after. In this example Veil split seven groups of statements into 31 steps, called states. It also removed 13 pieces of type syntax, renamed the button method?s receiver and converted two interpolations into format calls. The button is returned to callers, so Veil keeps its public field names. These counts describe the changes. They cannot tell you how long it would take someone to understand the script.
 
 The [guide](GUIDE.md) covers how the checks work, what can still be recovered, how to handle errors and how to build from source.

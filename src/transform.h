@@ -16,6 +16,10 @@ struct Result {
     bool nativeTypes = false;
     std::size_t fields = 0;
     std::size_t states = 0;
+    std::size_t privateKeys = 0;
+    std::size_t removedStrings = 0;
+    std::size_t receivers = 0;
+    std::size_t templates = 0;
 };
 
 void initializeLuau();
