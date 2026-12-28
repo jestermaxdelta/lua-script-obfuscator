@@ -36,7 +36,7 @@ You need 64-bit Windows. There is nothing to install.
 |---|---|
 | Choose where the copy goes | `.\obfuscator.exe .\MyScript.luau -o .\copy.luau` |
 | Do a whole folder | `.\obfuscator.exe .\src -o .\release` |
-| Get the same copy every time | Add `--seed 42`, or any other whole number |
+| Get the same copy every time | Add `--seed 42`, or any other whole number from 0 up |
 | Keep exported types | Add `--keep-types` |
 
 A folder build copies only `.lua` and `.luau` files. Its output must go outside the source folder.
