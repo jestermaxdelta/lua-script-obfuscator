@@ -1,6 +1,6 @@
 # Lua Script Obfuscator
 
-[Download for Windows x64](https://github.com/jestermaxdelta/lua-script-obfuscator/releases/latest/download/lua-script-obfuscator-windows-x64.zip) · [Quick start](https://github.com/jestermaxdelta/lua-script-obfuscator#first-run)
+[Download for Windows x64](https://github.com/jestermaxdelta/lua-script-obfuscator/releases/latest/download/lua-script-obfuscator-windows-x64.zip) · [Quick start](https://github.com/jestermaxdelta/lua-script-obfuscator#set-it-up)
 
 ## How the build checks a copy
 

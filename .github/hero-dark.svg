@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 430" role="img" aria-labelledby="t d" font-family="ui-monospace, Consolas, monospace">
+<title id="t">Before and after: a five-line Luau script and the start of its Max-mode copy</title>
+<desc id="d">greet.luau is 109 bytes of readable code. The Max-mode copy is 1,731 bytes of encoded data and a runtime decoder.</desc>
+<rect x="1" y="8" width="798" height="150" rx="12" fill="#151b23" stroke="#3d444d"/>
+<text x="22" y="36" font-size="14" font-weight="700" letter-spacing="1" fill="#9198a1">BEFORE  &#183;  greet.luau  &#183;  109 bytes</text>
+<text x="24" y="68" font-size="18" xml:space="preserve"><tspan fill="#d2a8ff">local function </tspan><tspan fill="#e6edf3">greet(name)</tspan></text>
+<text x="24" y="88" font-size="18" xml:space="preserve"><tspan fill="#e6edf3">    </tspan><tspan fill="#d2a8ff">local </tspan><tspan fill="#e6edf3">message = </tspan><tspan fill="#a5d6ff">&quot;Welcome back, &quot;</tspan><tspan fill="#e6edf3"> .. name</tspan></text>
+<text x="24" y="108" font-size="18" xml:space="preserve"><tspan fill="#e6edf3">    print(message)</tspan></text>
+<text x="24" y="128" font-size="18" xml:space="preserve"><tspan fill="#d2a8ff">end</tspan></text>
+<text x="24" y="148" font-size="18" xml:space="preserve"><tspan fill="#e6edf3">greet(</tspan><tspan fill="#a5d6ff">&quot;Roblox dev&quot;</tspan><tspan fill="#e6edf3">)</tspan></text>
+<text x="400.0" y="192" font-size="15" font-weight="700" text-anchor="middle" fill="#d2a8ff">obfuscator.exe  --max</text>
+<path d="M391.0 200 l9 10 l9 -10" fill="none" stroke="#d2a8ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="400.0" y="232" font-size="13" text-anchor="middle" fill="#9198a1">same result &#183; 16x larger &#183; still not secret</text>
+<rect x="1" y="244" width="798" height="178" rx="12" fill="#151b23" stroke="#3d444d"/>
+<text x="22" y="272" font-size="14" font-weight="700" letter-spacing="1" fill="#9198a1">AFTER  &#183;  Max mode &#183; seed 42  &#183;  1,731 bytes</text>
+<text x="24" y="298" font-size="12.5" fill="#9198a1" xml:space="preserve">local _100Io0l1o={};do local a=&quot;cw.T&gt;sb;=%t6aB4N[K$V1Gg</text>
+<text x="24" y="318" font-size="12.5" fill="#9198a1" xml:space="preserve">ZxQHmP^vWCp&lt;Roh39j8rYqil)E0O&#x27;u2#_@L-F*`MnDIdeJ+:?&amp;A/XU7k</text>
+<text x="24" y="338" font-size="12.5" fill="#9198a1" xml:space="preserve">,f(S]5&quot;;local b=&quot;S%.u/+)1nTYecir@voB%hG?E5U&#x27;lRpK5Td7R3eR</text>
+<text x="24" y="358" font-size="12.5" fill="#9198a1" xml:space="preserve">UVRBYesN3uQr%PT^bHfpwjr:JR%O6Y7_B8gaaLoAJ6&#x27;:M`%Rnnvfj`@[</text>
+<text x="24" y="378" font-size="12.5" fill="#9198a1" xml:space="preserve">a624bWxQ&gt;s?IB;xM(mU8=saWcUnH3=-aqqqs+*/^&quot;;local c,d,e,f,g</text>
+<text x="24" y="398" font-size="12.5" fill="#9198a1" xml:space="preserve">=string.byte,string.pack,string.unpack,table.concat ...</text>
+</svg>
