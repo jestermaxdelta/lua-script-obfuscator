@@ -1,42 +1,59 @@
-![Lua Script Obfuscator for Roblox Luau on Windows x64](.github/banner.svg)
+# Lua Script Obfuscator
 
-[**Download for Windows x64**](https://github.com/jestermaxdelta/lua-script-obfuscator/releases/latest/download/lua-script-obfuscator-windows-x64.zip) · [Guide](GUIDE.md) · [Releases](https://github.com/jestermaxdelta/lua-script-obfuscator/releases)
+Turns a Roblox Luau script, or a folder of them, into a copy that does the same job but is hard to read. It runs offline on your Windows PC and leaves your originals alone.
 
-Turn a Roblox script or a folder of modules into a harder-to-read copy. Your originals stay untouched. File names and folder layout stay the same.
+**It slows people down. It does not make a script secret.** Anyone who has the copy can run it and watch the values it uses. Keep passwords, keys and trust checks in [server scripts](https://create.roblox.com/docs/scripting/security/client-server-boundary).
 
-Runs locally. No uploads. The tool compiles your scripts without running them.
+**[Download for Windows x64](https://github.com/jestermaxdelta/lua-script-obfuscator/releases/latest/download/lua-script-obfuscator-windows-x64.zip)** · [Guide](GUIDE.md) · [All releases](https://github.com/jestermaxdelta/lua-script-obfuscator/releases)
 
-## First run
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/hero-dark.svg">
+    <img src=".github/hero-light.svg" width="560" alt="Before: greet.luau, five readable lines that print a welcome message, 109 bytes. After: the start of the 1,731-byte copy, a dense run of scrambled names and encoded text.">
+  </picture><br>
+  <sub>A real run in the default mode with <code>--seed 42</code>. Both versions print the same line.</sub>
+</p>
 
-![Run obfuscator.exe on hub.luau to create build/hub.luau](.github/how-it-works.svg)
+## Set it up
 
-Extract the Windows ZIP, open PowerShell in that folder and try the bundled example.
+You need 64-bit Windows. There is nothing to install.
 
-```powershell
-.\obfuscator.exe .\examples\hub.luau
-```
+1. **[Download the ZIP](https://github.com/jestermaxdelta/lua-script-obfuscator/releases/latest/download/lua-script-obfuscator-windows-x64.zip)**, right-click it and choose **Extract All**.
+2. **Open PowerShell there.** In the extracted folder, type `powershell` in File Explorer's address bar and press Enter.
+3. **Try the bundled example.** The program is unsigned, so Windows may show a warning.
 
-Find the copy in `examples\build\hub.luau`. For another run, choose a fresh path with `-o`. Existing files and folders are never overwritten.
+   ```powershell
+   .\obfuscator.exe .\examples\hub.luau
+   ```
 
-| Task | Command |
+   The last line starts with `Wrote 1 script(s) to`. Your copy is `examples\build\hub.luau`.
+4. **Run it on your own script** with `.\obfuscator.exe .\MyScript.luau`. The copy goes into a `build` folder next to the original, under the same name.
+5. **Test the copy in a private Roblox place** before you share it. The project's own tests use the standalone Luau interpreter, not a live game.
+
+## Everyday use
+
+| To | Do this |
 |---|---|
-| One script | `.\obfuscator.exe .\hub.luau` |
-| A whole folder | `.\obfuscator.exe .\src -o .\release` |
-| Repeat a build | `.\obfuscator.exe .\hub.luau --seed 42 -o .\copy.luau` |
-| Keep exported types | `.\obfuscator.exe .\hub.luau --keep-types -o .\typed.luau` |
+| Choose where the copy goes | `.\obfuscator.exe .\MyScript.luau -o .\copy.luau` |
+| Do a whole folder | `.\obfuscator.exe .\src -o .\release` |
+| Get the same copy every time | Add `--seed 42`, or any other whole number from 0 up |
+| Keep exported types | Add `--keep-types` |
 
-Both `.lua` and `.luau` files are parsed as Roblox Luau. Keep the output folder outside the input folder.
+A folder build copies only `.lua` and `.luau` files. Its output must go outside the source folder.
 
-## Pick a mode
+## Choose a mode
 
-- **Max** is the default. It changes control flow and how the script reads values. It removes types unless you use `--keep-types` or the file uses native compilation.
-- **Compact** keeps the original control flow. Try `--compact` for code that runs every frame.
-- **Strong** keeps the version 1 behavior. Use `--strong` for older builds.
+- **Max** is the default and hides the most. It encodes strings and numbers and breaks up the order of the code. `hub.luau` grows from 1.5 to 7.0 KB.
+- **Strong** (`--strong`) splits strings into shuffled pieces and disguises some numbers and branches. The same file becomes 2.1 KB.
+- **Compact** (`--compact`) renames local variables and escapes strings. The file stays at 1.5 KB.
 
-## What survives?
+Max also runs slower. In v2.2.1, 100,000 calls to a small function took 53 ms, against 6 ms for the original and for the other two modes. Use `--compact` for code that runs every frame.
 
-**12 edits. Zero changed bytes.** We changed seven private field names and five redundant string values one at a time. Across five seeds, all 60 Max builds in 2.2.0 matched their respective baselines byte for byte. Every edit changed the output in 2.1.1.
+## When something goes wrong
 
-All nine demo strings were still observable at runtime in both versions. **Keep secrets on the server.** [See the comparison and its limits](GUIDE.md#release-comparison).
+- **`Destination exists`**: the tool never overwrites. Delete the old copy or pick a new path with `-o`.
+- **`obfuscator: 2:11 Expected ...`**: your script has a syntax error, here on line 2, column 11.
+- **A large script fails in Max or Strong**: try `--compact`.
+- **Errors point to the wrong line**: line numbers change in the copy. Repeat the problem in your original.
 
-[Build from source](GUIDE.md#build-from-source) · [Troubleshooting](GUIDE.md#limits-and-common-problems) · [Offline checks](GUIDE.md#what-we-tested)
+The [guide](GUIDE.md) explains what each mode changes, what a reader can still recover and how to [build from source](GUIDE.md#build-from-source). The parser and compiler come from [Luau](https://github.com/luau-lang/luau), under [its own license](LUAU-LICENSE.txt).
